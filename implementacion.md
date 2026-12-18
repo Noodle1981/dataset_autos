@@ -47,6 +47,13 @@ Herramientas: Python + DuckDB/Polars + Parquet (procesar por archivo, bajo consu
 - Cuidado con 2020 (pandemia, outlier) y diciembre 2026 (incompleto).
 - Un modelo por evento, o uno global con `evento` como variable.
 
+### Enfoque por provincia y población (a futuro)
+- Eje principal: crecimiento de cada evento **por provincia** (evolución mensual/anual y tasa de crecimiento).
+- Incorporar más adelante datos de **población** por provincia (INDEC: censo 2010/2022 y proyecciones) como fuente externa.
+- Relacionar crecimiento poblacional con **parque motor**: parque aproximado = inscripciones + transferencias − bajas acumuladas (aprox., sin ID de vehículo).
+- Indicadores: vehículos por 1.000 habitantes, inscripciones/robos/embargos per cápita, elasticidad crecimiento población vs. parque.
+- La población puede entrar también como feature de los modelos (predicciones en tasa per cápita).
+
 ## 5. Entregables
 - Parquets limpios, notebooks de exploración, scripts reproducibles en `etl/`.
 - Reporte con métricas y gráficos agregados en `reports/`.
