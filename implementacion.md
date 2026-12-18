@@ -59,6 +59,16 @@ Herramientas: Python + DuckDB/Polars + Parquet (procesar por archivo, bajo consu
 - Reporte con métricas y gráficos agregados en `reports/`.
 - Opcional: dashboard (Streamlit) con agregados por provincia/género/edad.
 
+## 5b. Objetivo: concurso "Contar con Datos" (UdeSA)
+Concurso nacional de visualización de datos del Data Science Lab de UdeSA: https://www.udesa.edu.ar/contar-con-datos
+- Categorías: **Exploración Interactiva** (dashboard) e **Historia Visual** (una visualización de alto impacto).
+- Datos: deben ser **públicos** y con fuente citada (DNRPA datos abiertos + INDEC población). Libertad temática.
+- Criterios del jurado: rigor metodológico, impacto/relevancia social, claridad, originalidad, calidad de diseño.
+- Requisitos: mayores de 18, residentes en Argentina; individual o en equipo. Convocatorias suelen abrir ~agosto y cerrar ~sept-oct: **confirmar fechas y bases de la próxima edición en el sitio**.
+- No se permite reemplazar el análisis por visualizaciones generadas por IA: el análisis debe ser propio y documentado.
+- Implicancia: dashboard (Streamlit) y/o historia visual con agregados por provincia, cita de fuentes y metodología reproducible en el repo. Nunca filas crudas.
+- Tentativo: ETL y análisis (ene–mar), modelos y población (abr–jun), dashboard/historia (jul–ago), pulido y presentación antes del cierre.
+
 ## 6. Git / publicación
 - Crear repo en la carpeta de trabajo; `.gitignore` con:
   ```
