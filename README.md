@@ -3,8 +3,8 @@
 Proyecto de análisis y predicción sobre trámites del Registro Automotor argentino (DNRPA), 2018-01 a 2026-11.
 
 ## Objetivos
-1. **Descriptivo:** quién compra qué (género, rango etario, provincia × marca/modelo, nuevo vs. usado).
-2. **Predictivo:** modelos supervisados de series temporales (conteos mensuales por segmento) para cada evento.
+1. **Descriptivo (todos los eventos):** perfil de cada evento, no solo quién compra: inscripciones (0 km), transferencias (usados), embargos, robos/recuperos, prendas y bajas, cruzados por género, rango etario, provincia, marca/modelo, tipo y antigüedad.
+2. **Predictivo:** modelos supervisados de series temporales para **cada evento** (inscripciones, transferencias, embargos, robos, prendas, bajas). Cada predicción se hace **por etiqueta/segmento** (provincia, marca, modelo, tipo de vehículo, género, rango etario, persona física/jurídica) y se devuelve con su etiqueta, p. ej. "robos · Córdoba · Fiat · 2027-01".
    - Entrenamiento: 2018–2025 · Test: 2026-01 a 2026-11 (diciembre 2026 incompleto/ausente).
 3. **Portfolio / valor comercial:** informes y dashboard con agregados (nunca filas crudas).
 

@@ -37,7 +37,10 @@ Herramientas: Python + DuckDB/Polars + Parquet (procesar por archivo, bajo consu
 - Filtrar personas jurídicas (concesionarias, flotas) o analizarlas por separado.
 
 ## 4. Modelos supervisados
-- Target: conteo mensual por evento × segmento (provincia, marca, tipo, género/rango etario).
+- Alcance: **todos los eventos** (inscripciones, transferencias, embargos, robos/recuperos, prendas, bajas), no solo compras.
+- Target: conteo mensual por evento × **etiquetas** (provincia, marca, modelo, tipo, género, rango etario, persona física/jurídica). La salida de cada modelo es una predicción etiquetada: `evento, etiqueta(s), mes, predicción`.
+- Etiquetas = columnas categóricas normalizadas en el ETL; definir combinaciones útiles (ej. evento×provincia, evento×marca, evento×provincia×marca) y un mínimo de volumen por serie (las muy chicas se agrupan en "OTROS").
+- Opciones de modelado: un modelo global por evento con las etiquetas como features categóricas (LightGBM), o un modelo por segmento para los de mayor volumen.
 - Features: rezagos (1, 2, 3, 6, 12), medias móviles, mes, estacionalidad, feriados, tendencia.
 - Modelos: baselines (mismo mes del año anterior, media móvil) → LightGBM/XGBoost; opcional Prophet/ETS.
 - **Validación temporal:** train 2018–2025, test 2026-01 a 2026-11. Walk-forward para robustez. Métricas: MAE, RMSE, MAPE/sMAPE, comparadas con baselines.
