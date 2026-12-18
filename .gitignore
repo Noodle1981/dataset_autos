@@ -1,0 +1,11 @@
+﻿bajas/
+embargos/
+inscripciones/
+prendas/
+robos/
+transferencias/
+data/
+models/
+*.csv
+*.zip
+*.parquet
