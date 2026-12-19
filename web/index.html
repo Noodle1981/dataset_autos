@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNRPA Terminal · Dataset Autos Argentina (2018–2026)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar sticky top-0 z-30">
+    <div id="loadingIndicator" class="loading-bar hidden"></div>
+    <div class="max-w-[1600px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center bg-[#121722] border border-[#00E5FF44] shrink-0">
+          <i data-lucide="activity" class="w-4 h-4 text-[#00E5FF]"></i>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="font-bold tracking-tight text-sm sm:text-base text-[#F1F5F9]">DNRPA TERMINAL</span>
+            <span class="hidden sm:inline-block text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-[#00E5FF1A] text-[#00E5FF] border border-[#00E5FF33]">AR · AUTO DATA</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden md:flex items-center gap-2 text-xs font-mono-num text-[#94A3B8] bg-[#121722] border border-[#1F2937] px-3 py-1.5 rounded-lg">
+          <span class="w-2 h-2 rounded-full bg-[#00E676]"></span>
+          <span id="globalTotalLabel">23.531.512 trámites</span>
+          <span class="text-[#64748B]">|</span>
+          <span>2018-01 → 2026-11</span>
+        </div>
+
+        <a href="/docs" target="_blank" rel="noopener"
+           class="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8] hover:text-[#00E5FF] bg-[#121722] border border-[#1F2937] hover:border-[#00E5FF55] px-3 py-1.5 rounded-lg transition cursor-pointer">
+          <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+          <span>API Docs</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- CEX-style Event Ticker Strip -->
+    <div class="ticker-bar">
+      <div id="tickerStrip" class="max-w-[1600px] mx-auto px-4 lg:px-6 py-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-4 space-y-4 flex-1">
+
+    <!-- Compact Filter Bar -->
+    <section class="panel p-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-[#94A3B8] mr-1">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-[#00E5FF]"></i>
+          <span>Filtros</span>
+        </div>
+
+        <!-- Year range presets -->
+        <div class="flex items-center gap-1 bg-[#0B0E14] p-1 rounded-lg border border-[#1F2937]">
+          <button type="button" class="preset-btn active" data-range="2018-2026">2018–2026</button>
+          <button type="button" class="preset-btn" data-range="2018-2025">Train 18–25</button>
+          <button type="button" class="preset-btn" data-range="2026-2026">Test 2026</button>
+        </div>
+
+        <select id="filterSubtipo" class="control-input cursor-pointer" aria-label="Subtipo">
+          <option value="">Todos los subtipos</option>
+        </select>
+
+        <select id="filterProvincia" class="control-input cursor-pointer" aria-label="Provincia">
+          <option value="">Todas las provincias</option>
+        </select>
+
+        <select id="filterMarca" class="control-input cursor-pointer" aria-label="Marca">
+          <option value="">Todas las marcas</option>
+        </select>
+
+        <select id="filterPersona" class="control-input cursor-pointer" aria-label="Tipo de persona">
+          <option value="TODAS">Persona: Todas</option>
+          <option value="FISICA">Solo Físicas</option>
+          <option value="JURIDICA">Solo Jurídicas</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Metric toggle -->
+        <div class="flex items-center gap-1 bg-[#0B0E14] p-1 rounded-lg border border-[#1F2937]" title="Trámites totales vs vehículos estimados ponderando cotitularidad">
+          <button type="button" id="metricTramites" class="preset-btn active">Trámites</button>
+          <button type="button" id="metricVehiculos" class="preset-btn">Vehículos est.</button>
+        </div>
+
+        <button type="button" id="btnReset"
+                class="flex items-center gap-1 text-xs text-[#94A3B8] hover:text-[#F1F5F9] bg-[#182030] border border-[#1F2937] hover:border-[#334155] px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Limpiar</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Active Filter Banner -->
+    <div id="activeFiltersBar" class="hidden flex items-center flex-wrap gap-2 text-xs text-[#94A3B8]"></div>
+
+    <!-- 4 KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="panel panel-hover p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-[#94A3B8]" id="kpiTotalTitle">Volumen Total</span>
+          <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#00E5FF]"></i>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="kpiTotal" class="text-2xl font-semibold font-mono-num text-[#F1F5F9]">—</span>
+          <span id="kpiYoyBadge" class="text-xs font-mono-num px-2 py-0.5 rounded badge-flat">—</span>
+        </div>
+        <div id="kpiYoyLabel" class="text-xs text-[#64748B] mt-1.5 font-mono-num">—</div>
+      </div>
+
+      <div class="panel panel-hover p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Promedio Mensual</span>
+          <i data-lucide="calendar-range" class="w-4 h-4 text-[#A855F7]"></i>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="kpiPromedio" class="text-2xl font-semibold font-mono-num text-[#F1F5F9]">—</span>
+          <span id="kpiMeses" class="text-xs font-mono-num text-[#94A3B8]">— meses</span>
+        </div>
+        <div class="text-xs text-[#64748B] mt-1.5">Media del período seleccionado</div>
+      </div>
+
+      <div class="panel panel-hover p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Antigüedad Promedio</span>
+          <i data-lucide="car-front" class="w-4 h-4 text-[#FFB020]"></i>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="kpiAntiguedad" class="text-2xl font-semibold font-mono-num text-[#F1F5F9]">—</span>
+          <span class="text-xs font-mono-num text-[#94A3B8]">años</span>
+        </div>
+        <div class="text-xs text-[#64748B] mt-1.5">Calculada con año modelo rescatado</div>
+      </div>
+
+      <div class="panel panel-hover p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Perfil Titular</span>
+          <i data-lucide="users" class="w-4 h-4 text-[#00E676]"></i>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="kpiEdad" class="text-2xl font-semibold font-mono-num text-[#F1F5F9]">—</span>
+          <span id="kpiFisicaPct" class="text-xs font-mono-num text-[#00E676]">—% Física</span>
+        </div>
+        <div id="kpiCompartida" class="text-xs text-[#64748B] mt-1.5 font-mono-num">Cotitularidad: —%</div>
+      </div>
+    </section>
+
+    <!-- Main 12-col Chart + Order-Book Ranking -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 8 cols: Monthly Time Series -->
+      <div class="panel p-4 lg:col-span-8 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 id="chartTitle" class="text-sm font-semibold text-[#F1F5F9] flex items-center gap-2">
+              <span id="eventDot" class="w-2.5 h-2.5 rounded-full bg-[#00E5FF]"></span>
+              <span>Serie Mensual</span>
+            </h2>
+            <p class="text-xs text-[#64748B]">Evolución mensual · Bandas sombreadas: 2020 (Pandemia) y 2026 (Test Ene–Nov)</p>
+          </div>
+          <div class="text-[11px] font-mono-num text-[#94A3B8] flex items-center gap-3">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#FFB02033] border border-[#FFB02066]"></span>2020</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#00E5FF22] border border-[#00E5FF66]"></span>2026 Test</span>
+          </div>
+        </div>
+        <div id="mainSeriesChart" class="w-full h-[340px]"></div>
+      </div>
+
+      <!-- 4 cols: Order-Book Style Ranking -->
+      <div class="panel p-4 lg:col-span-4 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-[#F1F5F9]">Ranking de Mercado</h2>
+          <div class="flex items-center gap-1 bg-[#0B0E14] p-0.5 rounded-lg border border-[#1F2937]">
+            <button type="button" id="tabProvincias" class="preset-btn active text-[11px] px-2 py-1">Provincias</button>
+            <button type="button" id="tabMarcas" class="preset-btn text-[11px] px-2 py-1">Marcas</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-[#64748B] mb-2">Hacé clic en una fila para filtrar todo el tablero.</p>
+        <div id="orderBookList" class="space-y-1.5 overflow-y-auto max-h-[310px] pr-1"></div>
+      </div>
+    </section>
+
+    <!-- Demographics Row (3 Cards) -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="panel p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-semibold text-[#F1F5F9]">Rango Etario</h3>
+          <i data-lucide="user-check" class="w-4 h-4 text-[#94A3B8]"></i>
+        </div>
+        <div id="ageChart" class="w-full h-[220px]"></div>
+      </div>
+
+      <div class="panel p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-semibold text-[#F1F5F9]">Género del Titular</h3>
+          <i data-lucide="pie-chart" class="w-4 h-4 text-[#94A3B8]"></i>
+        </div>
+        <div id="genderChart" class="w-full h-[220px]"></div>
+      </div>
+
+      <div class="panel p-4 flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-semibold text-[#F1F5F9]">Subtipo de Trámite</h3>
+            <i data-lucide="layers" class="w-4 h-4 text-[#94A3B8]"></i>
+          </div>
+          <div id="subtipoBars" class="space-y-2"></div>
+        </div>
+        <div class="border-t border-[#1F2937] pt-3">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-2">Origen del Vehículo</h4>
+          <div id="origenBars" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CEX "Markets" Table: Top 40 Marca + Modelo Base -->
+    <section class="panel p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[#F1F5F9] flex items-center gap-2">
+            <i data-lucide="table-2" class="w-4 h-4 text-[#00E5FF]"></i>
+            <span>Mercados por Modelo (Top 40 Marca + Modelo Base)</span>
+          </h2>
+          <p class="text-xs text-[#64748B]">Agregados anónimos (mínimo 5 trámites) · Clic en una marca para filtrar</p>
+        </div>
+
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="marketSearch" type="text" placeholder="Buscar marca o modelo..."
+                 class="control-input w-full pl-8" />
+        </div>
+      </div>
+
+      <div class="market-table-wrap rounded-lg border border-[#1F2937]">
+        <table class="market-table">
+          <thead>
+            <tr>
+              <th class="text-left w-10">#</th>
+              <th class="text-left sortable" data-sort="marca">Marca</th>
+              <th class="text-left sortable" data-sort="modelo">Modelo Base</th>
+              <th class="text-right sortable" data-sort="valor">Volumen</th>
+              <th class="text-right sortable" data-sort="share_pct">Participación</th>
+              <th class="text-right sortable" data-sort="antiguedad_promedio">Antig. Prom.</th>
+              <th class="text-right sortable" data-sort="yoy_2025_pct">Var. 25 vs 24</th>
+            </tr>
+          </thead>
+          <tbody id="marketTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-[#1F2937] py-3 px-4 lg:px-6 text-xs text-[#64748B]">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span>Fuente: Datos Abiertos DNRPA (Argentina) · Solo estadísticas agregadas (privacidad preservada).</span>
+      <span class="font-mono-num">FastAPI + DuckDB + Parquet (Hive Partitioning)</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

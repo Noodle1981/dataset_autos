@@ -1,85 +1,147 @@
-﻿# Plan de implementación
+﻿# Plan de implementación — Dataset Autos (DNRPA)
 
-Documento de contexto para continuar el trabajo (en otra sesión o carpeta con Git).
+Documento de contexto y estado real del proyecto (actualizado).
 
 ## 1. Hallazgos del dataset
-- Rango: 2018-01 a 2026-11 (último archivo `*-202611.csv`).
-- Esquema común de 25 columnas en las 6 carpetas:
+- **Rango:** `2018-01` a `2026-11` (107 meses completos en los 6 eventos; diciembre 2026 ausente).
+- **Volumen total:** **23.531.512 filas** en 642 archivos CSV (`5,85 GB` crudos → `411,9 MB` en Parquet ZSTD).
+- **Esquema común de 25 columnas crudas** en las 6 carpetas (`bajas`, `robos`, `embargos`, `prendas`, `inscripciones`, `transferencias`):
   `tramite_tipo, tramite_fecha, fecha_inscripcion_inicial, registro_seccional_codigo, registro_seccional_descripcion, registro_seccional_provincia, automotor_origen, automotor_anio_modelo, automotor_tipo_codigo, automotor_tipo_descripcion, automotor_marca_codigo, automotor_marca_descripcion, automotor_modelo_codigo, automotor_modelo_descripcion, automotor_uso_codigo, automotor_uso_descripcion, titular_tipo_persona, titular_domicilio_localidad, titular_domicilio_provincia, titular_genero, titular_anio_nacimiento, titular_pais_nacimiento, titular_porcentaje_titularidad, titular_domicilio_provincia_id, titular_pais_nacimiento_id`
-- **Cada fila es un trámite, no un vehículo.** No hay patente ni ID: no se puede seguir un auto individual; se predicen conteos agregados.
+- **Cada fila es un trámite (o cotitular), no un vehículo con patente:** no se sigue un auto individual; se analizan y predicen conteos agregados.
 
-### Problemas de calidad detectados (resolver en el ETL)
-1. Archivos viejos con todo entre comillas; los nuevos sin comillas.
-2. Columnas `titular_domicilio_provincia_indec_id` / `titular_pais_nacimiento_indec_id` pasaron a `*_id` → renombrar.
-3. Valores inconsistentes entre épocas: "Argentina" vs "ARGENTINA"; códigos `"06"` vs `50`; provincias tipo "SGO.DEL ESTERO" vs "Santiago del Estero". Normalizar a mayúsculas, sin tildes, y mapear provincias a un catálogo.
-4. Campos vacíos (ej. `automotor_tipo_codigo` en archivos viejos) → preferir las descripciones.
-5. Nombres de archivo no uniformes en transferencias (`2018-09` vs `201801`) → derivar el período de `tramite_fecha`, no del nombre.
-6. `embargos/` tiene 5 ZIP (2018–2022) que podrían duplicar los CSV → verificar antes de cargar.
-7. Titularidad compartida: un auto puede aparecer en varias filas (`titular_porcentaje_titularidad`) → conservar titular principal o ponderar.
-8. Género con valores "No identificado" y "No aplica" (personas jurídicas) → categoría aparte; separar personas físicas de jurídicas.
-9. Posibles diferencias entre provincia del registro y del titular → usar la del titular para perfiles.
-10. Verificar codificación (UTF-8 vs latin-1) y fechas fuera de rango.
+### Problemas de calidad resueltos en el ETL (`etl/csv_to_parquet.py`)
+1. **Encabezados inconsistentes entre años:** comillas variables y renombrado `*_indec_id` → `*_id` unificados con `union_by_name=true` y `COALESCE`.
+2. **Textos y provincias:** normalizados a mayúsculas sin tildes; provincias unificadas en exactamente las **24 jurisdicciones argentinas** (ej. `C.AUTONOMA DE BS.AS` → `CIUDAD AUTONOMA DE BUENOS AIRES`, `T.DEL FUEGO` → `TIERRA DEL FUEGO`).
+3. **Años de modelo inválidos/nulos (`anio_modelo_limpio`):** de `126.780` registros con año nulo o fuera de rango (`20`, `0`, `9999`, etc.), se rescataron **126.767 (99,99%)** usando `YEAR(fecha_inscripcion_inicial)`, conservando autos clásicos reales (`1920–1949`) y sin borrar filas.
+4. **Marcas y modelos fragmentados (`marca_limpia` y `modelo_base`):** limpieza de guiones/espacios/alias (`MERCEDES-BENZ` → `MERCEDES BENZ`) y extracción de modelo base (reducción de `189.620` modelos crudos a `29.792` familias base, ej. `VOLKSWAGEN GOL`, `TOYOTA HILUX`, `FIAT CRONOS`).
+5. **Subtipos mezclados (`subtipo`):** separación explícita dentro de cada evento (`ROBO` vs `RECUPERO`, `EMBARGO` vs `LEVANTAMIENTO`, `NACIONAL` vs `IMPORTADO`, etc.).
+6. **Titularidad compartida (`peso_tramite`):** `titular_porcentaje_titularidad / 100.0` (default `1.0`) para medir tanto trámites (`COUNT(*)`) como vehículos estimados (`SUM(peso_tramite)`) sin eliminar cotitulares.
+7. **Edades inválidas en personas físicas (`0,02%`):** se conservan las filas con `edad_titular = NULL` y `rango_etario = 'DESCONOCIDO'`.
+8. **ZIPs de `embargos/`:** eliminados para evitar duplicación; los 6 eventos tienen exactamente 107 CSV.
 
-## 2. Pipeline ETL (local, no Colab)
-Herramientas: Python + DuckDB/Polars + Parquet (procesar por archivo, bajo consumo de RAM).
-1. Leer cada CSV con todos los campos como texto.
-2. Normalizar nombres de columnas, textos y valores.
-3. Agregar `evento` (bajas, embargos, ...), `anio_mes`, `edad_titular` (= año del trámite − año de nacimiento), `antiguedad_auto`.
-4. Validar: fechas, duplicados, conteo de filas por archivo vs. salida.
-5. Guardar `data/parquet/<evento>/anio=YYYY/*.parquet`.
-6. Orden de trabajo: `bajas` (el más chico, para validar el método) → `robos` → `embargos` → `prendas` → `inscripciones` → `transferencias`.
+---
 
-## 3. Análisis descriptivo
-- Marca/modelo por género, rango etario (ej. <25, 25–34, 35–44, 45–54, 55–64, 65+) y provincia.
-- **Nuevo vs usado:** inscripciones iniciales = 0 km; transferencias = usados. Antigüedad por tramos (0–3, 4–10, 10+).
-- Cruce con prendas (financiación) y robos (riesgo, siempre relativo al parque).
-- Evolución 2018–2026 de los perfiles.
-- Filtrar personas jurídicas (concesionarias, flotas) o analizarlas por separado.
+## 2. Pipeline ETL — COMPLETADO
+- **Script:** `etl/csv_to_parquet.py` (Python + DuckDB + Parquet ZSTD con Hive Partitioning `data/parquet/<evento>/anio=YYYY/`).
+- **Resultado validado (0 filas perdidas):**
+  - `robos`: 333.236 filas (`7,0 MB`)
+  - `bajas`: 340.070 filas (`7,9 MB`)
+  - `embargos`: 523.555 filas (`11,9 MB`)
+  - `prendas`: 2.745.561 filas (`42,2 MB`)
+  - `inscripciones`: 4.413.272 filas (`55,6 MB`)
+  - `transferencias`: 15.175.818 filas (`287,3 MB`)
 
-## 4. Modelos supervisados
-- Alcance: **todos los eventos** (inscripciones, transferencias, embargos, robos/recuperos, prendas, bajas), no solo compras.
-- Target: conteo mensual por evento × **etiquetas** (provincia, marca, modelo, tipo, género, rango etario, persona física/jurídica). La salida de cada modelo es una predicción etiquetada: `evento, etiqueta(s), mes, predicción`.
-- Etiquetas = columnas categóricas normalizadas en el ETL; definir combinaciones útiles (ej. evento×provincia, evento×marca, evento×provincia×marca) y un mínimo de volumen por serie (las muy chicas se agrupan en "OTROS").
-- Opciones de modelado: un modelo global por evento con las etiquetas como features categóricas (LightGBM), o un modelo por segmento para los de mayor volumen.
-- Features: rezagos (1, 2, 3, 6, 12), medias móviles, mes, estacionalidad, feriados, tendencia.
-- Modelos: baselines (mismo mes del año anterior, media móvil) → LightGBM/XGBoost; opcional Prophet/ETS.
-- **Validación temporal:** train 2018–2025, test 2026-01 a 2026-11. Walk-forward para robustez. Métricas: MAE, RMSE, MAPE/sMAPE, comparadas con baselines.
-- Cuidado con 2020 (pandemia, outlier) y diciembre 2026 (incompleto).
-- Un modelo por evento, o uno global con `evento` como variable.
+---
 
-### Enfoque por provincia y población (a futuro)
-- Eje principal: crecimiento de cada evento **por provincia** (evolución mensual/anual y tasa de crecimiento).
-- Incorporar más adelante datos de **población** por provincia (INDEC: censo 2010/2022 y proyecciones) como fuente externa.
-- Relacionar crecimiento poblacional con **parque motor**: parque aproximado = inscripciones + transferencias − bajas acumuladas (aprox., sin ID de vehículo).
-- Indicadores: vehículos por 1.000 habitantes, inscripciones/robos/embargos per cápita, elasticidad crecimiento población vs. parque.
-- La población puede entrar también como feature de los modelos (predicciones en tasa per cápita).
+## 2b. Datos macroeconómicos — DESCARGADOS
+- **Script:** `etl/macro_download.py` → `data/macro/macro_mensual.parquet` (107 meses, `2018-01` a `2026-11`, misma ventana que los trámites) + crudos en `data/macro/raw/`.
+- **Fuentes públicas sin API key:** ArgentinaDatos (riesgo país, dólares, inflación) y API de Series de Tiempo de datos.gob.ar (índice de salarios INDEC).
 
-## 5. Entregables
-- Parquets limpios, notebooks de exploración, scripts reproducibles en `etl/`.
-- Reporte con métricas y gráficos agregados en `reports/`.
-- Opcional: dashboard (Streamlit) con agregados por provincia/género/edad.
+| Variable | Columnas | Cobertura | Observación |
+|---|---|---|---|
+| Riesgo país | `riesgo_pais_prom`, `riesgo_pais_cierre` | 107/107 | Salta de ~480 (ago-2026) a ~920 (nov-2026): cambio de régimen en el test |
+| Dólar oficial / blue / CCL | `dolar_*_prom`, `dolar_*_cierre` | 107/107 | Permite medir brecha cambiaria |
+| Dólar MEP (bolsa) | `dolar_bolsa_*` | 98/107 | Faltan los primeros 9 meses de 2018 (la serie no existía) |
+| Inflación mensual | `inflacion_mensual_pct` | 107/107 | Para deflactar y calcular salario real |
+| Índice de salarios (total registrado y privado registrado) | `indice_salarios`, `indice_salarios_2` | 104/107 | **Faltan `2026-09` a `2026-11`** (el INDEC publica con ~4 meses de rezago) |
 
-## 6. Git / publicación
-- Crear repo en la carpeta de trabajo; `.gitignore` con:
+> [!IMPORTANT]
+> Los salarios faltantes no se inventan en silencio: o se usan solo con rezago ≥ 4 meses (lo realmente disponible al predecir), o se completan con una regla explícita y documentada.
+
+---
+
+## 3. Arquitectura Web (FastAPI + Terminal Dark OLED / Neon)
+El dashboard se estructura como **dos vistas principales** dentro de la misma aplicación web (compartiendo la barra superior y el ticker de los 6 eventos), siguiendo las skills del proyecto (`.agent/skills/design-system/SKILL.md` y `.agent/skills/fastapi-best-practices/SKILL.md`).
+
+### Vista 1: `Mercado` (Histórico 2018–2026) — COMPLETADA
+Responde **qué pasó y cuál es la situación actual** en tiempo real sobre los Parquet con DuckDB:
+- **Backend (`api/`):** `main.py`, `config.py`, `db.py`, `schemas.py`, `routers/analytics.py`.
+  - Endpoints `def` (no bloquean el event loop), SQL parametrizado (`?`), validación Pydantic v2 y privacidad estricta (solo agregados, mínimo 5 trámites en tabla de modelos).
+  - `/api/health`, `/api/overview/ticker`, `/api/filters/{evento}`, `/api/dashboard/{evento}`.
+- **Frontend (`web/`):** `index.html`, `styles.css`, `app.js` (Tailwind + ECharts + Lucide SVG).
+  - Ticker superior tipo CEX con los 6 eventos y variación YoY %.
+  - Filtros: rango de años (`2018–2026`, `Train 18–25`, `Test 2026`), subtipo, provincia, marca, tipo de persona y toggle `Trámites` vs `Vehículos est.`.
+  - 4 KPI cards, serie mensual con bandas de `2020 (Pandemia)` y `2026 (Test)`, ranking interactivo tipo *order-book* (Provincias / Marcas), demografía (rango etario, género, subtipo, origen) y tabla *Markets* Top 40 Marca + Modelo Base.
+- **Ejecución local:**
+  ```powershell
+  python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
   ```
-  bajas/ embargos/ inscripciones/ prendas/ robos/ transferencias/
-  data/
-  models/
-  *.csv
-  *.zip
-  *.parquet
-  ```
-- Versionar solo código, documentación y reportes agregados.
-- Privacidad: no publicar filas crudas ni muestras con género/edad/localidad combinados.
+
+### Vista 2: `Predicciones ML` (Validación 2026 + Proyección 2027) — PRÓXIMO PASO
+Responde **qué tan bien predice cada modelo sobre 2026 y qué volumen se proyecta para 2027**:
+- **Selector de segmento:** Evento + Dimensión (`Global`, `Provincia`, `Marca`, `Rango Etario`) + Etiqueta puntual (ej. `robos · CORDOBA`, `inscripciones · TOYOTA`).
+- **Gráfico principal (`Real vs Predicho`):**
+  - Línea sólida: histórico real (`2023` a `2026-11`).
+  - Línea punteada neon: predicción del modelo en **Test 2026** (superpuesta al real para evaluar visualmente el ajuste).
+  - Continuación **`2026-12` → `2027-12`**: proyección 2027 con banda de incertidumbre.
+- **Selector de modelo: `A (puro)` / `B (macro)` / ambos**, con la mejora de B sobre A visible.
+- **KPIs de confianza del modelo:** `sMAPE %`, `MAE`, `RMSE` y mejora porcentual frente al **Baseline estacional** (mismo mes del año anterior).
+- **Tabla *Markets* (`Proyección 2027`):** segmentos etiquetados (`evento · etiqueta`) con volumen proyectado 2027 y crecimiento esperado vs 2026 (`+X%` / `-X%`), buscable y ordenable.
+- **Desacoplamiento:** los modelos se entrenan offline (`ml/train_model_a.py` y `ml/train_model_b.py`) y guardan predicciones + métricas en `data/predictions/*.parquet`. FastAPI sirve esos Parquet en milisegundos sin entrenar en vivo.
+
+---
+
+## 4. Modelos supervisados — estrategia de DOS modelos (`ml/`)
+Se entrenan **dos familias de modelos por separado** para poder medir qué aporta cada fuente de información. Primero se construye y se valida el modelo "puro"; sus buenas prácticas (validación, hiperparámetros, tratamiento de 2020, manejo de series chicas) se reutilizan al agregar las variables externas.
+
+### Modelo A — "Puro" (solo la historia de la propia serie)
+- **Qué usa:** únicamente el pasado del conteo mensual: rezagos (`lag_1, 2, 3, 6, 12`), medias móviles (`ma_3, 6, 12`), mes (codificación cíclica `sin/cos`), tendencia y bandera de pandemia (`es_2020`).
+- **Para qué sirve:** fija el **techo de lo predecible sin información externa**. Es el pronóstico "inercial": siempre disponible, estable y sin supuestos sobre el futuro.
+- **Valor diferencial:** proyección 2027 directa, sin escenarios.
+
+### Modelo B — "Macro" (la misma serie + variables externas)
+- **Qué usa:** todo lo del Modelo A **más** variables de `data/macro/macro_mensual.parquet`:
+  - Dólar: nivel, variación mensual, brecha oficial/blue y rezagos (`1, 3, 6` meses).
+  - Riesgo país: nivel y variación.
+  - Salario real: `indice_salarios` deflactado por inflación acumulada.
+  - Inflación mensual.
+- **Para qué sirve:** captura lo que mueve al mercado (poder adquisitivo, expectativas, acceso a divisas) y permite **escenarios "what-if"**.
+- **Valor diferencial:** proyección 2027 bajo escenarios **base / optimista / pesimista** de dólar y salarios.
+
+### Reglas para que la comparación A vs B sea justa
+1. **Mismas series, mismo split y mismas métricas** en ambos modelos; solo cambian las variables.
+2. **Split temporal estricto:** train `2018-01..2025-12`, test `2026-01..2026-11`. Además, **walk-forward** (reentrenar mes a mes) para no depender de un único período de test.
+3. **Baseline obligatorio:** naive estacional (mismo mes del año anterior). Ambos modelos deben superarlo para tener sentido.
+4. **El Modelo A debe ser fuerte**, no un modelo "de paja"; si no, la mejora de B no significaría nada.
+5. **Ablación por grupos de variables:** A → A+dólar → A+riesgo país → A+salarios → A+todo, para saber **cuál fuente realmente aporta**.
+6. **Sin fuga de información (leakage):** solo se usan valores macro que estarían disponibles al momento de predecir (los salarios con rezago ≥ 4 meses). Nada de usar el dólar del mes que se quiere predecir si no se dispondría de él.
+7. **Cuidado con el sobreajuste:** solo 107 puntos por serie. Pocos features, modelos simples y regularizados.
+8. **Resultado honesto:** el valor de B es `Δ error = error(A) − error(B)` por evento y segmento. Si B no mejora en 2026 (cambio de régimen en el riesgo país), también es un hallazgo y se reporta.
+
+### Alcance, granularidad y métricas
+- **Eventos:** los 6 (`inscripciones`, `transferencias`, `prendas`, `embargos`, `robos`, `bajas`). Se empieza por `inscripciones` y `transferencias`, el corazón del mercado.
+- **Segmentos:** `evento` (global), `evento × provincia`, `evento × marca` (top por volumen, resto en `OTRAS`), `evento × rango_etario`.
+- **Algoritmos:** `HistGradientBoostingRegressor` (scikit-learn) o `LightGBM`; opcional ETS como referencia clásica.
+- **Métricas en test 2026:** `MAE`, `RMSE`, `sMAPE`, y mejora porcentual contra el baseline y de B contra A.
+- **Proyección:** `2026-12` a `2027-12` (recursiva mes a mes).
+- **Salidas:** `data/predictions/modelo=A|B/<evento>/...parquet` + `data/predictions/metricas.parquet`. FastAPI las sirve sin entrenar en vivo.
+
+### Enfoque por provincia y población (fase posterior)
+- Incorporar **población por provincia** (INDEC) para calcular tasas per cápita (vehículos cada 1.000 habitantes, robos/embargos/inscripciones per cápita) y la elasticidad crecimiento poblacional vs parque motor.
+- Otras fuentes candidatas para el Modelo B: tasas de interés y crédito prendario (BCRA), precio de combustibles, regulación de importaciones.
+
+---
+
+## 5. Skills y reglas del proyecto
+- `.agent/skills/design-system/SKILL.md` + `.agent/rules/design-system.md` (Dark OLED / Neon CEX)
+- `.agent/skills/fastapi-best-practices/SKILL.md` (FastAPI + Pydantic v2 + DuckDB)
+- `.agent/skills/ui-ux-pro-max/SKILL.md`
+- `.agents/skills/vercel-react-best-practices/SKILL.md`
+- `.agents/skills/security-audit/SKILL.md`
+- `.agents/skills/scikit-learn/SKILL.md`
+
+---
+
+## 6. Git y privacidad
+- `.gitignore` excluye `bajas/`, `embargos/`, `inscripciones/`, `prendas/`, `robos/`, `transferencias/`, `data/`, `models/`, `*.csv`, `*.zip`, `*.parquet`.
+- Versionar solo código (`etl/`, `api/`, `web/`, `ml/`), documentación y reportes agregados.
+- **Privacidad:** nunca publicar ni exponer filas crudas con datos personales.
 
 ## 7. Próximos pasos
-1. Pasar el `.git` de la carpeta definitiva.
-2. Crear estructura (`etl/`, `data/`, etc.) y `.gitignore`.
-3. Escribir y validar el ETL con `bajas`.
-4. Extender a los demás eventos.
-5. Análisis descriptivo → modelos.
-
-## Preguntas abiertas
-- RAM disponible en la PC (define el tamaño de los lotes en transferencias).
-- Eventos y segmentos prioritarios para predecir.
-- Confirmar si los ZIP de embargos duplican los CSV.
+1. ~~ETL de trámites a Parquet~~ ✅ · ~~Vista `Mercado` (FastAPI + web)~~ ✅ · ~~Descarga de datos macro (107 meses)~~ ✅
+2. **Modelo A (puro):** `ml/train_model_a.py` — baseline + modelo sobre la propia serie, validación train/test + walk-forward, métricas y proyección 2027. Empezar por `inscripciones` y `transferencias`.
+3. **Modelo B (macro):** `ml/train_model_b.py` — mismo pipeline y splits con variables macro; ablación por grupos (dólar, riesgo país, salarios) y definir regla para los salarios faltantes (`2026-09..11`).
+4. **Comparación A vs B:** `data/predictions/metricas.parquet` con el `Δ error` por evento y segmento.
+5. **API:** endpoints `/api/predictions/...` en FastAPI (series real vs predicho, métricas, proyección 2027 por escenario).
+6. **Vista `Predicciones ML`:** selector de modelo (**A / B / ambos**), gráfico Real vs Predicho 2026 + proyección 2027, KPIs de error y mejora de B sobre A, tabla *Markets* de proyección 2027.
+7. (Opcional) Población INDEC por provincia, tasas BCRA y primera vertical comercial (índice de riesgo de robo para seguros).

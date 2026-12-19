@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "skills": {
+    "fastapi-best-practices": {
+      "source": "fastapi-pydantic-kit.surge.sh",
+      "sourceType": "well-known",
+      "computedHash": "0a89af02aab1af39421953f6f3221d355f8dd2d5387b8d4299708b4261f9951d"
+    },
+    "scikit-learn": {
+      "source": "k-dense-ai/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/scikit-learn/SKILL.md",
+      "computedHash": "2a42b7dde89706e721174ed83fb93c2253cf33843f798b4d4c2bf22e9fa86801"
+    },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "4ec5848818a9c1571164bcfc803ff240352931a762946f57625c909b874305ce"
+    },
+    "vercel-react-best-practices": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "computedHash": "1adb1d6c8adffc5714bdc5a41c9bb9f3a8c5e2b561667f41f3f1325f01d7845b"
+    }
+  }
+}

@@ -9,3 +9,8 @@ models/
 *.csv
 *.zip
 *.parquet
+
+__pycache__/
+*.pyc
+.venv/
+node_modules/
