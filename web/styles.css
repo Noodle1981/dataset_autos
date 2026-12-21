@@ -135,6 +135,65 @@ html, body {
   border: 1px solid rgba(148, 163, 184, 0.22);
 }
 
+.badge-warn {
+  background: rgba(255, 176, 32, 0.12);
+  color: var(--accent-amber);
+  border: 1px solid rgba(255, 176, 32, 0.28);
+}
+
+.badge-model-a {
+  background: rgba(0, 229, 255, 0.12);
+  color: var(--accent-cyan);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+}
+
+.badge-model-b {
+  background: rgba(168, 85, 247, 0.14);
+  color: #C084FC;
+  border: 1px solid rgba(168, 85, 247, 0.32);
+}
+
+/* Top bar view switcher */
+.view-switcher {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 160ms ease;
+  white-space: nowrap;
+}
+
+.view-tab:hover {
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.view-tab.active {
+  color: var(--accent-cyan);
+  background-color: rgba(0, 229, 255, 0.12);
+  border-color: rgba(0, 229, 255, 0.38);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.14);
+}
+
+.view-tab:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
+}
+
 /* Order-book style ranking row */
 .ob-row {
   position: relative;

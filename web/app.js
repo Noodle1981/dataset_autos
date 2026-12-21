@@ -4,6 +4,7 @@ const fmtInt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const fmtDec = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const state = {
+  activeView: 'mercado',
   evento: 'transferencias',
   anioDesde: 2018,
   anioHasta: 2026,
@@ -524,15 +525,57 @@ function renderMarketTable() {
 }
 
 /* ---------- Events & Init ---------- */
+async function switchView(viewName) {
+  state.activeView = viewName;
+  const viewMercado = document.getElementById('viewMercado');
+  const viewPred = document.getElementById('viewPredicciones');
+  const tabMercado = document.getElementById('navViewMercado');
+  const tabPred = document.getElementById('navViewPredicciones');
+
+  const isPred = viewName === 'predicciones';
+  viewMercado.classList.toggle('hidden', isPred);
+  viewPred.classList.toggle('hidden', !isPred);
+
+  tabMercado.classList.toggle('active', !isPred);
+  tabMercado.setAttribute('aria-pressed', String(!isPred));
+  tabPred.classList.toggle('active', isPred);
+  tabPred.setAttribute('aria-pressed', String(isPred));
+
+  if (isPred && window.PredictionsView) {
+    await window.PredictionsView.onActivate(state.evento);
+    requestAnimationFrame(() => window.PredictionsView.resize());
+  } else {
+    requestAnimationFrame(() => {
+      Object.values(charts).forEach((c) => c && c.resize());
+    });
+    if (!state.lastData || state.lastData.evento !== state.evento) {
+      await loadEventFilters(state.evento);
+      await loadDashboard();
+    }
+  }
+}
+
 async function switchEvent(evento) {
   state.evento = evento;
   state.subtipo = '';
   renderTicker();
-  await loadEventFilters(evento);
-  await loadDashboard();
+  const activeItem = state.tickerItems.find((i) => i.evento === evento);
+  if (activeItem) {
+    document.documentElement.style.setProperty('--event-accent', activeItem.color);
+  }
+  if (state.activeView === 'predicciones' && window.PredictionsView) {
+    await window.PredictionsView.onEventChange(evento);
+  } else {
+    await loadEventFilters(evento);
+    await loadDashboard();
+  }
 }
 
 function bindEvents() {
+  // Primary view switcher
+  document.getElementById('navViewMercado').addEventListener('click', () => switchView('mercado'));
+  document.getElementById('navViewPredicciones').addEventListener('click', () => switchView('predicciones'));
+
   // Year presets
   document.querySelectorAll('[data-range]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -634,11 +677,18 @@ function bindEvents() {
 
   window.addEventListener('resize', () => {
     Object.values(charts).forEach((c) => c && c.resize());
+    if (window.PredictionsView) window.PredictionsView.resize();
   });
 }
 
 async function init() {
   if (window.lucide) window.lucide.createIcons();
+  if (window.PredictionsView) {
+    window.PredictionsView.init({
+      onSelectEvent: (ev) => switchEvent(ev),
+      setLoading: (flag) => setLoading(flag),
+    });
+  }
   bindEvents();
   await loadTicker();
   await loadEventFilters(state.evento);

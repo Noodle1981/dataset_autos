@@ -7,6 +7,7 @@ from typing import Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PARQUET_DIR = PROJECT_ROOT / "data" / "parquet"
+PREDICTIONS_DIR = PROJECT_ROOT / "data" / "predictions"
 WEB_DIR = PROJECT_ROOT / "web"
 
 EventoLiteral = Literal[
@@ -20,6 +21,9 @@ EventoLiteral = Literal[
 
 MetricaLiteral = Literal["tramites", "vehiculos"]
 PersonaLiteral = Literal["TODAS", "FISICA", "JURIDICA"]
+DimensionLiteral = Literal["global", "provincia", "marca", "rango_etario"]
+EscenarioLiteral = Literal["base", "optimista", "pesimista"]
+EvalModeLiteral = Literal["test_2026", "walk_forward"]
 
 EVENTO_META: dict[str, dict[str, str]] = {
     "inscripciones": {

@@ -9,11 +9,12 @@ from fastapi.staticfiles import StaticFiles
 
 from api.config import CORS_ORIGINS, WEB_DIR
 from api.routers.analytics import router as analytics_router
+from api.routers.predictions import router as predictions_router
 
 app = FastAPI(
-    title="Dataset Autos (DNRPA) — Analytics API",
-    description="API agregada de trámites automotores argentinos (2018–2026) sobre DuckDB + Parquet.",
-    version="1.0.0",
+    title="Dataset Autos (DNRPA) — Analytics & Forecast API",
+    description="API agregada de trámites automotores argentinos (2018–2026) y pronósticos ML 2027 sobre DuckDB + Parquet.",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -25,6 +26,7 @@ app.add_middleware(
 )
 
 app.include_router(analytics_router)
+app.include_router(predictions_router)
 
 if WEB_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")

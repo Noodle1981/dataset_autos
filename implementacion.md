@@ -67,17 +67,17 @@ Responde **qué pasó y cuál es la situación actual** en tiempo real sobre los
   python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
   ```
 
-### Vista 2: `Predicciones ML` (Validación 2026 + Proyección 2027) — PRÓXIMO PASO
-Responde **qué tan bien predice cada modelo sobre 2026 y qué volumen se proyecta para 2027**:
-- **Selector de segmento:** Evento + Dimensión (`Global`, `Provincia`, `Marca`, `Rango Etario`) + Etiqueta puntual (ej. `robos · CORDOBA`, `inscripciones · TOYOTA`).
-- **Gráfico principal (`Real vs Predicho`):**
-  - Línea sólida: histórico real (`2023` a `2026-11`).
-  - Línea punteada neon: predicción del modelo en **Test 2026** (superpuesta al real para evaluar visualmente el ajuste).
-  - Continuación **`2026-12` → `2027-12`**: proyección 2027 con banda de incertidumbre.
-- **Selector de modelo: `A (puro)` / `B (macro)` / ambos**, con la mejora de B sobre A visible.
-- **KPIs de confianza del modelo:** `sMAPE %`, `MAE`, `RMSE` y mejora porcentual frente al **Baseline estacional** (mismo mes del año anterior).
-- **Tabla *Markets* (`Proyección 2027`):** segmentos etiquetados (`evento · etiqueta`) con volumen proyectado 2027 y crecimiento esperado vs 2026 (`+X%` / `-X%`), buscable y ordenable.
-- **Desacoplamiento:** los modelos se entrenan offline (`ml/train_model_a.py` y `ml/train_model_b.py`) y guardan predicciones + métricas en `data/predictions/*.parquet`. FastAPI sirve esos Parquet en milisegundos sin entrenar en vivo.
+### Vista 2: `Predicciones 2027` (Validación 2026 + Proyección 2027) — COMPLETADA
+Vista unificada dentro de la misma aplicación web (`Mercado` | `Predicciones 2027`) para comparar cara a cara **Modelo A (Puro)** y **Modelo B (Macro)**:
+- **Backend (`api/routers/predictions.py`):**
+  - Endpoints `def` sobre DuckDB con SQL parametrizado (`?`), Pydantic v2 y whitelists `Literal`:
+  - `GET /api/predictions/segments/{evento}` (segmentos por dimensión y descripción de los 3 escenarios macro).
+  - `GET /api/predictions/dashboard/{evento}` (serie unificada Real + A + B + banda 80%, totales 2027, métricas, ablación y ranking).
+- **Frontend (`web/predictions.js` + `web/index.html` + `web/styles.css`):**
+  - Selector de modo (`Comparar A vs B` · `Solo A (Puro)` · `Solo B (Macro)`), escenario macro 2027 (`Base` / `Optimista` / `Pesimista`), dimensión (`Global`, `Provincia`, `Marca`, `Rango Etario`), evaluación (`Test 2026` vs `Walk-Forward 24–26`) y ventana (`2023–27` vs `2018–27`).
+  - 4 KPI cards (proyección 2027 A con banda 80%, proyección 2027 B con rango pesimista/optimista, precisión A vs baseline, precisión B con `Δ vs A`).
+  - Gráfico ECharts `Real vs Predicho` + panel lateral de **Ablación Macro** + tabla *Markets* buscable y ordenable (clic en fila carga ese segmento/evento).
+- **Desacoplamiento:** los modelos se entrenan offline (`ml/train_model_a.py` y `ml/train_model_b.py`) y guardan predicciones + métricas en `data/predictions/*.parquet`. FastAPI sirve esos Parquet en ~200 ms sin entrenar en vivo.
 
 ---
 
@@ -116,6 +116,12 @@ Se entrenan **dos familias de modelos por separado** para poder medir qué aport
 - **Proyección:** `2026-12` a `2027-12` (recursiva mes a mes).
 - **Salidas:** `data/predictions/modelo=A|B/<evento>/...parquet` + `data/predictions/metricas.parquet`. FastAPI las sirve sin entrenar en vivo.
 
+### Resultados obtenidos en los 6 eventos (`ml/common.py`, `ml/train_model_a.py`, `ml/train_model_b.py`)
+- **Algoritmo ganador (CV pre-2026, `global`):** `ridge` en `inscripciones`, `embargos` y `bajas`; `hgb` en `transferencias` y `robos`; `lgbm` en `prendas`.
+- **Validación `Test 2026` (11m recursivo, `sMAPE %` global):** `transferencias` **6.46%** (A) / 6.46% (B) · `prendas` **6.94%** (A) vs 17.01% baseline · `inscripciones` **9.20%** (A) vs 13.52% baseline · `robos` **11.81%** (B `inflacion`) / 11.85% (A) vs 24.67% baseline · `embargos` 25.48% (A) · `bajas` 27.37% (A) vs 25.65% baseline.
+- **Validación `Walk-Forward 2024–2026` (35m 1-paso, `sMAPE %` global):** las variables macro **mejoran** en `inscripciones` (`B_inflacion` **13.04%** vs 14.56% A, +1.52 pp), `transferencias` (`B_todo` **8.64%** vs 9.65% A, +1.02 pp), `prendas` (`B_dolar` **15.26%** vs 16.03% A, +0.77 pp) y `robos` (`B_inflacion` **10.09%** vs 10.61% A, +0.53 pp; en provincia `B_salarios` **10.77%** vs 12.66% A, +1.89 pp). En `embargos` (`Δ = 0.00 pp`) y `bajas` (`Δ = -0.09 pp`), el Modelo A puro es más confiable.
+- **Proyecciones globales 2027 (Modelo A inercial / B base):** `inscripciones` 574.401 / 558.047 · `transferencias` 1.822.009 / 1.847.563 · `prendas` 403.004 / 393.287 · `embargos` 65.133 / 64.715 · `robos` 28.571 / 27.070 · `bajas` 30.417 / 30.009.
+
 ### Enfoque por provincia y población (fase posterior)
 - Incorporar **población por provincia** (INDEC) para calcular tasas per cápita (vehículos cada 1.000 habitantes, robos/embargos/inscripciones per cápita) y la elasticidad crecimiento poblacional vs parque motor.
 - Otras fuentes candidatas para el Modelo B: tasas de interés y crédito prendario (BCRA), precio de combustibles, regulación de importaciones.
@@ -139,9 +145,9 @@ Se entrenan **dos familias de modelos por separado** para poder medir qué aport
 
 ## 7. Próximos pasos
 1. ~~ETL de trámites a Parquet~~ ✅ · ~~Vista `Mercado` (FastAPI + web)~~ ✅ · ~~Descarga de datos macro (107 meses)~~ ✅
-2. **Modelo A (puro):** `ml/train_model_a.py` — baseline + modelo sobre la propia serie, validación train/test + walk-forward, métricas y proyección 2027. Empezar por `inscripciones` y `transferencias`.
-3. **Modelo B (macro):** `ml/train_model_b.py` — mismo pipeline y splits con variables macro; ablación por grupos (dólar, riesgo país, salarios) y definir regla para los salarios faltantes (`2026-09..11`).
-4. **Comparación A vs B:** `data/predictions/metricas.parquet` con el `Δ error` por evento y segmento.
-5. **API:** endpoints `/api/predictions/...` en FastAPI (series real vs predicho, métricas, proyección 2027 por escenario).
-6. **Vista `Predicciones ML`:** selector de modelo (**A / B / ambos**), gráfico Real vs Predicho 2026 + proyección 2027, KPIs de error y mejora de B sobre A, tabla *Markets* de proyección 2027.
-7. (Opcional) Población INDEC por provincia, tasas BCRA y primera vertical comercial (índice de riesgo de robo para seguros).
+2. ~~**Modelo A (puro):** `ml/train_model_a.py` (6 eventos, CV pre-2026 + Test 2026 + Walk-Forward + Proyección 2027)~~ ✅
+3. ~~**Modelo B (macro + ablación):** `ml/train_model_b.py` (6 eventos, sin fuga, 3 escenarios 2027)~~ ✅
+4. ~~**Comparación A vs B:** `data/predictions/metricas.parquet` (7.176 filas) + `ablacion.parquet` por evento~~ ✅
+5. ~~**API:** endpoints `/api/predictions/segments/{evento}` y `/api/predictions/dashboard/{evento}` en FastAPI~~ ✅
+6. ~~**Vista `Predicciones 2027`:** vista unificada A vs B, escenarios, ablación macro y tabla *Markets* de proyección 2027~~ ✅
+7. (Opcional) Población INDEC por provincia, tasas BCRA, variables cruzadas entre eventos (ej. `prendas`→`embargos`, `robos`→`bajas`) y primera vertical comercial (índice de riesgo de robo para seguros).
